@@ -1,6 +1,86 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Squares from './ui/Squares'
 
+/* ── tiny sparkline (SVG) ────────────────────────────────── */
+function Sparkline({ data, color, width = 80, height = 28 }) {
+  const max = Math.max(...data)
+  const min = Math.min(...data)
+  const range = max - min || 1
+  const pts = data
+    .map((v, i) => {
+      const x = (i / (data.length - 1)) * width
+      const y = height - ((v - min) / range) * (height - 4) - 2
+      return `${x},${y}`
+    })
+    .join(' ')
+
+  return (
+    <svg width={width} height={height} className="flex-shrink-0">
+      <defs>
+        <linearGradient id={`sg-${color.replace('#','')}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.25" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <polygon
+        points={`0,${height} ${pts} ${width},${height}`}
+        fill={`url(#sg-${color.replace('#','')})`}
+      />
+      <polyline
+        points={pts}
+        fill="none"
+        stroke={color}
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+/* ── animated mini bar chart ─────────────────────────────── */
+function MiniBarChart({ values, colors, active }) {
+  const max = Math.max(...values)
+  return (
+    <div className="flex items-end gap-[3px]" style={{ height: 32 }}>
+      {values.map((v, i) => (
+        <div
+          key={i}
+          className="rounded-sm transition-all duration-700 ease-out"
+          style={{
+            width: 6,
+            height: active ? `${(v / max) * 100}%` : '0%',
+            background: colors[i % colors.length],
+            transitionDelay: `${i * 60}ms`,
+          }}
+        />
+      ))}
+    </div>
+  )
+}
+
+/* ── animated donut ──────────────────────────────────────── */
+function DonutChart({ percent, color, size = 52, strokeWidth = 5, active }) {
+  const radius = (size - strokeWidth) / 2
+  const circumference = 2 * Math.PI * radius
+  const offset = circumference - (active ? percent / 100 : 0) * circumference
+
+  return (
+    <svg width={size} height={size} className="flex-shrink-0 -rotate-90">
+      <circle cx={size/2} cy={size/2} r={radius}
+        fill="none" stroke="rgba(0,0,0,0.06)" strokeWidth={strokeWidth} />
+      <circle cx={size/2} cy={size/2} r={radius}
+        fill="none" stroke={color} strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeDasharray={circumference}
+        strokeDashoffset={offset}
+        className="transition-all duration-[1.4s] ease-out"
+      />
+    </svg>
+  )
+}
+
+/* ── count-up ────────────────────────────────────────────── */
 function useCountUp(target, duration = 1800, active = false) {
   const [value, setValue] = useState(0)
   useEffect(() => {
@@ -17,87 +97,148 @@ function useCountUp(target, duration = 1800, active = false) {
   return value
 }
 
+/* ── Dashboard Card ──────────────────────────────────────── */
 function DashboardCard() {
   const [active, setActive] = useState(false)
-  useEffect(() => { const t = setTimeout(() => setActive(true), 700); return () => clearTimeout(t) }, [])
+  useEffect(() => { const t = setTimeout(() => setActive(true), 600); return () => clearTimeout(t) }, [])
 
-  const roas      = useCountUp(48, 1800, active)
-  const ctr       = useCountUp(32, 1800, active)
-  const cpc       = useCountUp(42, 1800, active)
-  const campaigns = useCountUp(12, 1400, active)
+  const roas = useCountUp(48, 1800, active)
+  const ctr  = useCountUp(32, 1800, active)
+  const cpc  = useCountUp(42, 1800, active)
+  const conv = useCountUp(156, 1600, active)
+  const budget = useCountUp(74, 1400, active)
 
-  const rows = [
-    { platform: 'Meta Ads',   label: 'ROAS', value: `${(roas/10).toFixed(1)}×`,  change: '+23%', up: true,  color: '#1F8040' },
-    { platform: 'Google Ads', label: 'CTR',  value: `${(ctr/10).toFixed(1)}%`,   change: '+11%', up: true,  color: '#F0A823' },
-    { platform: 'TikTok Ads', label: 'CPC',  value: `$0.${String(cpc).padStart(2,'0')}`, change: '−8%', up: false, color: '#D63B2F' },
-  ]
+  const sparkData1 = [12, 19, 14, 22, 18, 26, 31, 28, 35, 38, 42, 48]
+  const sparkData2 = [8, 12, 10, 15, 18, 14, 20, 24, 22, 28, 30, 32]
+  const sparkData3 = [50, 42, 38, 35, 30, 28, 22, 20, 18, 15, 12, 10]
+
+  const barValues = [65, 45, 80, 55, 70, 90, 60, 75, 85, 50]
+  const barColors = ['#1F8040', '#25A050', '#1F8040', '#25A050', '#1F8040',
+                     '#25A050', '#1F8040', '#25A050', '#1F8040', '#25A050']
 
   return (
     <div
-      className="w-full rounded-2xl overflow-hidden border border-line"
+      className="w-full max-w-[460px] rounded-2xl overflow-hidden"
       style={{
         animation: 'fadeUp 0.9s cubic-bezier(0.16,1,0.3,1) 0.5s both',
-        boxShadow: '0 20px 50px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.04)',
+        background: 'linear-gradient(145deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.85) 100%)',
+        backdropFilter: 'blur(20px)',
+        boxShadow: `
+          0 0 0 1px rgba(0,0,0,0.06),
+          0 4px 6px rgba(0,0,0,0.04),
+          0 12px 24px rgba(0,0,0,0.06),
+          0 32px 64px rgba(0,0,0,0.08)
+        `,
       }}
     >
       {/* Title bar */}
-      <div className="flex items-center gap-2 px-5 py-3.5 border-b border-line bg-bg-card">
-        <span className="w-2.5 h-2.5 rounded-full bg-brand-red" />
-        <span className="w-2.5 h-2.5 rounded-full bg-brand-amber" />
-        <span className="w-2.5 h-2.5 rounded-full bg-brand-green" />
-        <span className="ml-3 text-[10px] font-bold tracking-widest text-ink-subtle uppercase">
-          Semafora · Live Dashboard
+      <div className="flex items-center gap-2 px-5 py-3 border-b border-black/[0.06]">
+        <span className="w-[10px] h-[10px] rounded-full bg-[#FF5F57]" />
+        <span className="w-[10px] h-[10px] rounded-full bg-[#FEBC2E]" />
+        <span className="w-[10px] h-[10px] rounded-full bg-[#28C840]" />
+        <span className="ml-3 text-[10px] font-bold tracking-widest text-ink-subtle/70 uppercase">
+          Semafora Dashboard
         </span>
-        <span className="ml-auto w-1.5 h-1.5 rounded-full bg-brand-green"
-          style={{ animation: 'pulseDot 2s ease-in-out infinite' }} />
+        <div className="ml-auto flex items-center gap-1.5">
+          <span className="w-[6px] h-[6px] rounded-full bg-brand-green"
+            style={{ animation: 'pulseDot 2s ease-in-out infinite' }} />
+          <span className="text-[9px] font-semibold text-brand-green">Live</span>
+        </div>
       </div>
 
-      {/* Metric rows */}
-      <div className="bg-white divide-y divide-line">
-        {rows.map(r => (
-          <div key={r.platform} className="flex items-center justify-between gap-4 px-5 py-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: r.color }} />
-              <div>
-                <p className="text-[11px] text-ink-subtle font-semibold">{r.platform}</p>
-                <p className="text-[10px] text-ink-subtle/70 font-medium">{r.label}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2.5 flex-shrink-0">
-              <span className="text-xl font-black text-ink-primary tabular-nums">{r.value}</span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full tabular-nums"
-                style={{ background: r.up ? '#F0FAF4' : '#FFF5F5', color: r.up ? '#1F8040' : '#D63B2F' }}>
-                {r.change} {r.up ? '↑' : '↓'}
+      {/* Top metrics row */}
+      <div className="grid grid-cols-3 divide-x divide-black/[0.06] border-b border-black/[0.06]">
+        {[
+          { label: 'ROAS', value: `${(roas/10).toFixed(1)}×`, change: '+23%', up: true, color: '#1F8040', data: sparkData1 },
+          { label: 'CTR', value: `${(ctr/10).toFixed(1)}%`, change: '+11%', up: true, color: '#F0A823', data: sparkData2 },
+          { label: 'CPC', value: `$0.${String(cpc).padStart(2,'0')}`, change: '−8%', up: false, color: '#D63B2F', data: sparkData3 },
+        ].map((m) => (
+          <div key={m.label} className="px-4 py-3.5">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[9px] font-bold text-ink-subtle/60 uppercase tracking-wider">{m.label}</span>
+              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md"
+                style={{
+                  background: m.up ? 'rgba(31,128,64,0.08)' : 'rgba(214,59,47,0.08)',
+                  color: m.up ? '#1F8040' : '#D63B2F',
+                }}>
+                {m.change}
               </span>
+            </div>
+            <span className="text-[1.15rem] font-black text-ink-primary tabular-nums block mb-1.5">{m.value}</span>
+            <Sparkline data={m.data} color={m.color} width={100} height={24} />
+          </div>
+        ))}
+      </div>
+
+      {/* Middle section — campaign performance + donut */}
+      <div className="grid grid-cols-[1fr_auto] gap-4 px-5 py-4 border-b border-black/[0.06]">
+        <div>
+          <div className="flex items-center gap-2 mb-3">
+            <span className="text-[9px] font-bold text-ink-subtle/60 uppercase tracking-wider">Rendimiento semanal</span>
+          </div>
+          <MiniBarChart values={barValues} colors={barColors} active={active} />
+          <div className="flex items-center gap-3 mt-2.5">
+            {[
+              { label: 'Meta', color: '#1F8040' },
+              { label: 'Google', color: '#F0A823' },
+              { label: 'TikTok', color: '#D63B2F' },
+            ].map(p => (
+              <div key={p.label} className="flex items-center gap-1">
+                <span className="w-[6px] h-[6px] rounded-full" style={{ background: p.color }} />
+                <span className="text-[8px] font-semibold text-ink-subtle/70">{p.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-col items-center justify-center gap-1">
+          <div className="relative">
+            <DonutChart percent={budget} color="#1F8040" size={56} strokeWidth={5} active={active} />
+            <div className="absolute inset-0 flex items-center justify-center">
+              <span className="text-[11px] font-black text-ink-primary">{budget}%</span>
+            </div>
+          </div>
+          <span className="text-[8px] font-bold text-ink-subtle/60 uppercase tracking-wide">Budget</span>
+        </div>
+      </div>
+
+      {/* Campaign rows */}
+      <div className="divide-y divide-black/[0.06]">
+        {[
+          { name: 'Meta Ads — Retargeting', status: 'Activa', conv: 67, spend: '$1.2k', color: '#1F8040' },
+          { name: 'Google Search — Brand', status: 'Activa', conv: 52, spend: '$890', color: '#F0A823' },
+          { name: 'TikTok — Awareness', status: 'Optimizando', conv: 37, spend: '$650', color: '#D63B2F' },
+        ].map((c) => (
+          <div key={c.name} className="flex items-center gap-3 px-5 py-3">
+            <div className="w-[6px] h-[6px] rounded-full flex-shrink-0" style={{ background: c.color }} />
+            <div className="flex-1 min-w-0">
+              <p className="text-[10px] font-bold text-ink-primary truncate">{c.name}</p>
+              <p className="text-[9px] font-medium text-ink-subtle/70">{c.status} · {c.spend}</p>
+            </div>
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <span className="text-[11px] font-black text-ink-primary tabular-nums">{c.conv}</span>
+              <span className="text-[8px] font-semibold text-ink-subtle/60">conv</span>
             </div>
           </div>
         ))}
       </div>
 
-      {/* Progress */}
-      <div className="px-5 py-4 border-t border-line bg-bg-card">
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-[10px] font-bold text-ink-subtle uppercase tracking-wide">Budget utilizado</span>
-          <span className="text-[10px] font-bold text-brand-green">74%</span>
-        </div>
-        <div className="w-full h-1.5 rounded-full bg-line overflow-hidden">
-          <div className="h-full rounded-full bg-brand-green transition-all duration-1000 ease-out"
-            style={{ width: active ? '74%' : '0%' }} />
-        </div>
-      </div>
-
       {/* Footer */}
-      <div className="flex items-center gap-2 px-5 py-3 bg-ink-primary">
-        <span className="w-1.5 h-1.5 rounded-full bg-brand-green"
-          style={{ animation: 'pulseDot 1.8s ease-in-out infinite' }} />
-        <span className="text-[10px] font-bold text-white/60 uppercase tracking-widest">
-          {campaigns} campañas activas · 3 plataformas
-        </span>
+      <div className="flex items-center justify-between px-5 py-2.5"
+        style={{ background: 'rgba(26,26,26,0.96)' }}>
+        <div className="flex items-center gap-2">
+          <span className="w-[5px] h-[5px] rounded-full bg-brand-green"
+            style={{ animation: 'pulseDot 1.8s ease-in-out infinite' }} />
+          <span className="text-[9px] font-bold text-white/50 uppercase tracking-widest">
+            {conv} conversiones · 3 plataformas
+          </span>
+        </div>
+        <span className="text-[9px] font-semibold text-white/30">Hoy</span>
       </div>
     </div>
   )
 }
 
+/* ── Hero Section ────────────────────────────────────────── */
 export default function Hero() {
   const scrollTo = href => document.querySelector(href)?.scrollIntoView({ behavior: 'smooth' })
 
@@ -105,13 +246,13 @@ export default function Hero() {
     <section id="hero" className="relative overflow-hidden bg-white"
       style={{ minHeight: '100svh', paddingTop: '76px' }}>
 
-      {/* Squares — visible on white */}
+      {/* Squares background */}
       <div className="absolute inset-0 z-0">
         <Squares speed={0.35} squareSize={48} direction="diagonal"
           borderColor="#EBEBEB" hoverFillColor="#DFF2E5" />
       </div>
 
-      {/* Softer overlay */}
+      {/* Overlay */}
       <div className="absolute inset-0 z-0 pointer-events-none"
         style={{
           background:
@@ -120,7 +261,7 @@ export default function Hero() {
 
       {/* Content */}
       <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-12 w-full">
-        <div className="grid lg:grid-cols-[1fr_420px] gap-10 xl:gap-20 items-center
+        <div className="grid lg:grid-cols-[1fr_460px] gap-10 xl:gap-16 items-center
                         min-h-[calc(100svh-76px)] py-16 lg:py-0">
 
           {/* Left */}
@@ -140,7 +281,7 @@ export default function Hero() {
               </span>
             </div>
 
-            {/* H1 — más ligero y proporcionado */}
+            {/* H1 */}
             <h1
               className="font-extrabold text-ink-primary leading-[1.05] tracking-tight mb-6"
               style={{
@@ -205,7 +346,7 @@ export default function Hero() {
             </div>
           </div>
 
-          {/* Right */}
+          {/* Right — Dashboard */}
           <div className="hidden lg:flex items-center justify-end">
             <DashboardCard />
           </div>
